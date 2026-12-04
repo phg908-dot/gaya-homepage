@@ -137,6 +137,12 @@ class Normalize(unittest.TestCase):
         self.assertFalse(build.video_age_ok({"published": "2024-12-05"}, 12, today=build.date(2026, 10, 16)))
         self.assertTrue(build.is_listing_video({"id": "b" * 11, "title": "막걸리"}, force_in={"b" * 11}))
         self.assertFalse(build.is_listing_video({"id": "c" * 11, "title": yes[0]}, force_out={"c" * 11}))
+        # 구분 글자를 붙인 매물번호 (대165·망1132): 제목에 면적·가격이 없어도 매물 영상으로 본다
+        self.assertTrue(build.is_listing_video({"id": "a" * 11, "title": "가야 매물 No.대165 | 단지 옆 큰 연못, 대평리 새 건물"}))
+        self.assertTrue(build.is_listing_video({"id": "a" * 11, "title": "가야 매물 No.망1132 | 하늘에서 본 양평 망미리 땅"}))
+        self.assertEqual(build.cited_numbers({"title": "가야 매물 No.대165"}), {165})
+        self.assertEqual(build.cited_numbers({"title": "매물번호 1001, 1002"}), {1001, 1002})
+        self.assertEqual(build.cited_numbers({"title": "농지 화장실 10제곱미터·주차장 25제곱미터"}), set())
 
     def test_video_category_uses_title_not_hashtag(self):
         # 해시태그의 전원주택, 설명의 대지는 종류를 바꾸지 않는다. 전원주택지는 땅이다.

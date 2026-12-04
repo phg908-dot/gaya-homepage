@@ -58,9 +58,10 @@
     return { site, listings: live, videos: vids, blog: { posts }, failed: !Array.isArray(listings) };
   }
 
-  // 영상 ↔ 매물 연결: listings[].videoIds + 영상 제목/설명의 "No.1234", "매물번호 1234, 1235"
+  // 영상 ↔ 매물 연결: listings[].videoIds + 영상 제목/설명의 "No.1234", "매물번호 1234, 1235", "No.대165"
   // (영단어 속 'no'는 제외 — 구형 브라우저 호환을 위해 lookbehind 대신 앞 글자를 함께 매칭)
-  const NO_RE = /(^|[^A-Za-z])(?:No\.?|매물\s*번호)\s*[:#.]?\s*(\d{3,6}(?:\s*[,·/]\s*\d{3,6})*)/gi;
+  // 매물번호는 대지·망미리처럼 구분 글자를 붙여 쓰기도 한다 (build.py NO_RE 와 같음)
+  const NO_RE = /(^|[^A-Za-z])(?:No\.?|매물\s*번호)\s*[:#.]?\s*(?:[가-힣]{1,2}\s*)?(\d{3,6}(?:\s*[,·/]\s*\d{3,6})*)/gi;
   // 매물 영상 판별 (scripts/build.py is_listing_video 와 같은 규칙):
   // 제목에 면적(㎡·평)이 있고 가격·매물 해시태그·사무소 서명 중 하나가 함께 있으면 매물 영상
   const AREA_RE = /\d[\d,]*(?:\.\d+)?\s*(?:㎡|m²|평)/;
