@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent
@@ -25,6 +26,8 @@ def load(name):
 
 build = load("build")
 uv = load("update_videos")
+ub = load("update_blog")
+seed = load("seed_blog_archive")
 
 BASE = {
     "no": 5001, "status": "거래중", "title": "테스트 토지", "type": "토지", "deal": "매매", "price": 10000,
@@ -510,6 +513,163 @@ class Blog(unittest.TestCase):
         bare = build.static_blog([{"title": "사진 없음", "link": "https://blog.naver.com/gayayangpyeong/8", "image": "javascript:alert(1)"}])
         self.assertNotIn("<img", bare)
         self.assertNotIn("javascript", bare)
+
+
+EXCL = frozenset({"양평 맛집", "양평 Life"})
+
+
+def post(no, day, cat="토지", **kw):
+    return dict({"title": f"글 {no}", "link": f"https://blog.naver.com/gayayangpyeong/{no}", "published": day, "category": cat}, **kw)
+
+
+class BlogArchive(unittest.TestCase):
+    def test_merge_adds_updates_and_keeps_old(self):
+        old = [post(1, "2025-01-01"), post(2, "2025-02-01", summary="옛 요약", image="https://blogthumb.pstatic.net/a.jpg?type=w2")]
+        new = [post(2, "2025-02-01", title="바뀐 제목"), post(3, "2026-03-01")]
+        merged = ub.merge_posts(old, new)
+        self.assertEqual([m["link"].rsplit("/", 1)[1] for m in merged], ["3", "2", "1"], "최신순, RSS에서 빠진 옛 글(1)도 유지")
+        two = merged[1]
+        self.assertEqual(two["title"], "바뀐 제목", "이미 있는 글은 새 값으로 갱신")
+        self.assertEqual(two["summary"], "옛 요약", "새 값에 없는 요약·사진은 옛 값 유지")
+        self.assertIn("image", two)
+        self.assertEqual(len(merged), 3, "같은 링크는 한 번만")
+
+    def test_merge_normalizes_link_and_sorts_same_day_by_log_number(self):
+        merged = ub.merge_posts([post(11, "2026-10-01")], [post(22, "2026-10-01"), dict(post(11, "2026-10-01"), link="https://blog.naver.com/gayayangpyeong/11?fromRss=true")])
+        self.assertEqual([m["link"].rsplit("/", 1)[1] for m in merged], ["22", "11"])
+
+    def test_excluded_categories_are_dropped_everywhere(self):
+        merged = ub.merge_posts([post(1, "2025-01-01", "양평 맛집"), post(2, "2025-01-02")], [post(3, "2026-01-01", "양평 Life"), post(4, "2026-01-02", "규제·허가")], EXCL)
+        self.assertEqual(sorted(m["link"].rsplit("/", 1)[1] for m in merged), ["2", "4"], "기존 글에도 제외 규칙 적용")
+        raw = """<rss><channel>
+          <item><title>맛집 글</title><link>https://blog.naver.com/gayayangpyeong/5</link><category>양평 맛집</category><pubDate>Thu, 15 Oct 2026 07:00:00 +0900</pubDate></item>
+          <item><title>토지 글</title><link>https://blog.naver.com/gayayangpyeong/6</link><category>토지</category><pubDate>Thu, 15 Oct 2026 08:00:00 +0900</pubDate></item>
+        </channel></rss>""".encode()
+        self.assertEqual([x["title"] for x in ub.parse_rss(raw, EXCL)], ["토지 글"])
+        self.assertEqual(len(ub.parse_rss(raw)), 2, "제외 목록이 없으면 모두")
+
+    def test_category_names_are_normalized(self):
+        self.assertEqual(ub.norm_category("땅·집짓기\xa0정보 "), "땅·집짓기 정보")
+        site = {"blog": {"excludeCategories": ["땅·집짓기\xa0정보"]}}
+        self.assertEqual(ub.exclude_set(site), frozenset({"땅·집짓기 정보"}))
+        self.assertEqual(ub.exclude_set({}), frozenset())
+        self.assertEqual(ub.exclude_set({"blog": {"excludeCategories": "x"}}), frozenset())
+
+    def test_no_phone_or_lot_number_is_stored(self):
+        for bad in ["연락처 010-1234-5678 매물", "지평면 망미리 123-4 토지", "산 12-3번지 임야", "양평 45번지 대지"]:
+            self.assertTrue(ub.has_private(bad), bad)
+        for fine in ["지평역 450m 대지 100평 1억 2천만 원", "전화 010-3406-0071 로 문의", "2026-10-15 소식", "토지 3,742㎡(1,132평) 평당 26만 원", "청량리 기차 47분"]:
+            self.assertFalse(ub.has_private(fine), fine)
+        merged = ub.merge_posts([], [post(1, "2026-01-01", title="망미리 55-1 땅"), post(2, "2026-01-02", summary="전화 010-1111-2222 로"), post(3, "2026-01-03", summary="안전한 요약")])
+        self.assertEqual([m["link"].rsplit("/", 1)[1] for m in merged], ["3", "2"], "제목에 지번이 있는 글은 저장하지 않음")
+        self.assertNotIn("summary", merged[1], "요약에 전화번호가 있으면 요약만 버림")
+        self.assertEqual(merged[0]["summary"], "안전한 요약")
+
+    def test_main_accumulates_without_losing_old_posts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, site = Path(tmp) / "blog.json", Path(tmp) / "site.json"
+            site.write_text(json.dumps({"blog": {"url": "https://blog.naver.com/gayayangpyeong", "rss": "http://x/rss", "excludeCategories": ["양평 맛집"]}}, ensure_ascii=False))
+            out.write_text(json.dumps({"blogUrl": "https://blog.naver.com/gayayangpyeong", "posts": [post(1, "2020-01-01"), post(2, "2020-01-02", "양평 맛집")]}, ensure_ascii=False))
+            rss = """<rss><channel><item><title>새 글</title><link>https://blog.naver.com/gayayangpyeong/9</link><category>토지</category><pubDate>Thu, 15 Oct 2026 07:00:00 +0900</pubDate><description>요약</description></item></channel></rss>""".encode()
+            saved = (ub.SITE, ub.OUT, ub.fetch)
+            ub.SITE, ub.OUT, ub.fetch = site, out, lambda url: rss
+            try:
+                self.assertEqual(ub.main(), 0)
+                links = [p["link"].rsplit("/", 1)[1] for p in json.loads(out.read_text())["posts"]]
+                self.assertEqual(links, ["9", "1"], "새 글 추가, 옛 글 유지, 제외 카테고리 정리")
+                before = out.read_text()
+                self.assertEqual(ub.main(), 0)
+                self.assertEqual(out.read_text(), before, "내용이 같으면 파일을 다시 쓰지 않음")
+                ub.fetch = lambda url: b"<rss><channel></channel></rss>"
+                self.assertEqual(ub.main(), 1, "RSS가 비어 있으면 기존 목록 유지")
+                self.assertEqual(out.read_text(), before)
+            finally:
+                ub.SITE, ub.OUT, ub.fetch = saved
+
+    def test_seed_parses_public_list(self):
+        listing = ('{"resultCode":"S","postList":[{"logNo":"224504505676","title":"%EC%A7%80%ED%8F%89+%ED%86%A0%EC%A7%80+%26+%ED%85%8C%EC%8A%A4%ED%8A%B8","categoryNo":"47","addDate":"21\uc2dc\uac04 \uc804","openType":"2","isPostNotOpen":"0","isPostBlocked":0},'
+                   '{"logNo":"220625987812","title":"%EC%98%9B+%EA%B8%80+%26%2339%3B%EB%94%B0%EC%98%B4%ED%91%9C%26%2339%3B","categoryNo":"45","addDate":"2016. 2. 13.","openType":"2","isPostNotOpen":"0","isPostBlocked":0},'
+                   '{"logNo":"1","title":"x","categoryNo":"1","addDate":"2016. 2. 1.","openType":"0","isPostNotOpen":"0","isPostBlocked":0}],'
+                   '"totalCount":"3","countPerPage":"30","pagingHtml":"<div class=\\\'blog2_paginate\\\'></div>"}')
+        total, rows = seed.parse_list(listing)
+        self.assertEqual(total, 3)
+        self.assertEqual([r["logNo"] for r in rows], ["224504505676", "220625987812"], "비공개 글은 뺀다")
+        self.assertEqual(rows[0]["title"], "지평 토지 & 테스트")
+        self.assertEqual(rows[1]["title"], "옛 글 '따옴표'")
+
+    def test_seed_dates_and_categories(self):
+        now = datetime(2026, 12, 5, 20, 0, tzinfo=timezone(timedelta(hours=9)))
+        self.assertEqual(seed.parse_add_date("2026. 11. 3.", now), "2026-11-03")
+        self.assertEqual(seed.parse_add_date("21시간 전", now), "2026-12-04")
+        self.assertEqual(seed.parse_add_date("2시간 전", now), "2026-12-05")
+        self.assertEqual(seed.parse_add_date("3일 전", now), "2026-12-02")
+        self.assertEqual(seed.parse_add_date("???", now), "")
+        view = '<a href="x?categoryNo=40&a=1">지평·양평 이야기</a> ... <a href="y?categoryNo=4&b=2">양평\xa0전원 생활</a><a href="z?categoryNo=4">전체글 보기</a>'
+        self.assertEqual(seed.category_from_view(view, "4"), "양평 전원 생활", "4번이 40번에 걸리지 않음")
+        self.assertEqual(seed.category_from_view(view, "40"), "지평·양평 이야기")
+        self.assertEqual(seed.category_from_view(view, "9"), "")
+        rows = [{"logNo": "7", "title": "토지 글", "categoryNo": "47", "addDate": "2020. 1. 2."}]
+        self.assertEqual(seed.build_posts("gayayangpyeong", rows, {"47": "토지"}),
+                         [{"title": "토지 글", "link": "https://blog.naver.com/gayayangpyeong/7", "published": "2020-01-02", "category": "토지"}])
+
+    def test_seed_main_end_to_end_keeps_rss_extras_and_applies_exclusions(self):
+        def entry(no, cat, date, title):
+            return {"logNo": str(no), "title": title, "categoryNo": cat, "addDate": date}
+        rows = [entry(30, "47", "2026. 11. 3.", "새 토지 글"), entry(20, "11", "2018. 1. 1.", "맛집 글"), entry(10, "45", "2017. 1. 1.", "옛 공사 글"), entry(5, "38", "2016. 1. 1.", "망미리 12-3 지번 글")]
+        with tempfile.TemporaryDirectory() as tmp:
+            out, site = Path(tmp) / "blog.json", Path(tmp) / "site.json"
+            site.write_text(json.dumps({"blog": {"url": "https://blog.naver.com/gayayangpyeong", "rss": "http://x/rss", "excludeCategories": ["양평 맛집"]}}, ensure_ascii=False))
+            out.write_text(json.dumps({"posts": [post(30, "2026-11-03", "토지", summary="RSS 요약", image="https://blogthumb.pstatic.net/a.jpg?type=w2")]}, ensure_ascii=False))
+            sub = seed.ub  # seed 스크립트가 불러 쓰는 update_blog (load()로 따로 읽은 ub 와는 다른 객체)
+            saved = (sub.SITE, sub.OUT, seed.fetch_all, seed.category_names)
+            sub.SITE, sub.OUT = site, out
+            seed.fetch_all = lambda blog: rows
+            seed.category_names = lambda blog, r, rss: {"47": "토지", "11": "양평 맛집", "45": "토목·건축·조경", "38": "규제·허가"}
+            try:
+                self.assertEqual(seed.main(), 0)
+                posts = json.loads(out.read_text())["posts"]
+                self.assertEqual([p["link"].rsplit("/", 1)[1] for p in posts], ["30", "10"], "맛집·지번 글은 빠지고 최신순")
+                self.assertEqual(posts[0]["summary"], "RSS 요약", "이미 있는 글의 요약·사진은 그대로")
+                self.assertNotIn("summary", posts[1])
+                self.assertEqual(set(posts[1]), {"title", "link", "published", "category"}, "옛 글은 제목·날짜·링크·카테고리만")
+                before = out.read_text()
+                self.assertEqual(seed.main(), 0)
+                self.assertEqual([p["link"] for p in json.loads(out.read_text())["posts"]], [p["link"] for p in json.loads(before)["posts"]], "다시 돌려도 같은 결과")
+            finally:
+                sub.SITE, sub.OUT, seed.fetch_all, seed.category_names = saved
+
+    def test_checked_in_blog_json_obeys_the_rules(self):
+        site = json.loads((SITE / "public/data/site.json").read_text(encoding="utf-8"))
+        exclude = ub.exclude_set(site)
+        self.assertTrue(exclude, "site.json blog.excludeCategories 가 있어야 함")
+        data = json.loads((SITE / "public/data/blog.json").read_text(encoding="utf-8"))
+        posts = data["posts"]
+        links = [p["link"] for p in posts]
+        self.assertEqual(len(links), len(set(links)), "링크 중복 없음")
+        self.assertEqual(posts, sorted(posts, key=ub.sort_key, reverse=True), "최신순")
+        for p in posts:
+            self.assertTrue(p["link"].startswith("https://blog.naver.com/"), p)
+            self.assertNotIn(p["category"], exclude, p["title"])
+            self.assertFalse(ub.has_private(p["title"] + " " + p.get("summary", "")), p["title"])
+            self.assertTrue(set(p) <= {"title", "link", "published", "category", "summary", "image"}, p)
+
+
+class BlogPage(unittest.TestCase):
+    def test_sitemap_and_prod_build_include_blog_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(SITE / "public", Path(tmp) / "public", ignore=shutil.ignore_patterns("listing"))
+            shutil.copytree(SITE / "scripts", Path(tmp) / "scripts")
+            r = subprocess.run([sys.executable, "scripts/build.py", "--prod"], cwd=tmp, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            dist = Path(tmp) / "dist"
+            self.assertTrue((dist / "blog.html").is_file())
+            self.assertIn("/blog.html</loc>", (dist / "sitemap.xml").read_text(encoding="utf-8"))
+            blog = (dist / "blog.html").read_text(encoding="utf-8")
+            self.assertIn('rel="canonical" href="https://phg908-dot.github.io/gaya-homepage/blog.html"', blog)
+            self.assertIn("네이버 블로그에서 보기", blog)
+            home = (dist / "index.html").read_text(encoding="utf-8")
+            self.assertIn('href="blog.html">블로그 글 더보기', home)
+            self.assertEqual(home.count('class="blog-card"'), 6, "홈 첫 화면은 최근 6개 그대로")
 
 
 if __name__ == "__main__":

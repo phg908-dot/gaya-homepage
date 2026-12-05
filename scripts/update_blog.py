@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""네이버 블로그 RSS를 public/data/blog.json 으로 저장한다.
+"""네이버 블로그 RSS를 public/data/blog.json 으로 누적 저장한다.
 
 표준 라이브러리만 사용한다. 글을 가져오지 못하면 기존 파일을 그대로 둔다.
+RSS는 최근 글 약 50개만 주므로, 링크(글 주소)를 기준으로 기존 목록과 합친다.
+새 글은 추가하고, 이미 있는 글은 RSS 내용으로 갱신하고, RSS에서 빠진 옛 글은 그대로 둔다.
 내용이 같으면 파일을 다시 쓰지 않아, 반복 실행해도 빈 커밋이 생기지 않는다.
 발행 전 예약 글은 넣지 않는다. 대표 사진이 있으면 그 주소만 저장한다.
+부동산과 관계없는 카테고리는 site.json 의 blog.excludeCategories 에 적어 두고 뺀다.
+제목·요약에 전화번호나 지번(번지)처럼 보이는 글자가 있으면 그 글(요약)은 저장하지 않는다.
 """
 from __future__ import annotations
 
@@ -25,10 +29,14 @@ OUT = ROOT / "public" / "data" / "blog.json"
 DEFAULT_RSS = "https://rss.blog.naver.com/gayayangpyeong.xml"
 DEFAULT_BLOG = "https://blog.naver.com/gayayangpyeong"
 UA = "Mozilla/5.0 (compatible; GayaHomepage/1.0; +https://phg908-dot.github.io/gaya-homepage/)"
-KEEP = 12
+MAX_POSTS = 1000  # 안전 상한. 이 수를 넘으면 가장 오래된 글부터 뺀다
 LINK_RE = re.compile(r"https?://blog\.naver\.com/([^/?#\s]+)/(\d+)")
 IMG_RE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(['"])(.*?)\1""", re.I | re.S)
 PSTATIC_RE = re.compile(r"^https://(?:[a-z0-9-]+\.)*pstatic\.net/", re.I)
+OFFICE_TEL = "010-3406-0071"
+PHONE_RE = re.compile(r"(?<!\d)0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)")
+# 지번: '123번지', '리·동 123-4'. 평수·㎡·금액은 걸리지 않게 '숫자-숫자' 또는 '번지'만 본다
+LOT_RE = re.compile(r"\d{1,4}\s*번지|[가-힣]{1,6}(?:리|동|읍|면)\s*(?:산\s*)?\d{1,4}-\d{1,3}(?![\d-])|(?<!\d)\d{1,4}-\d{1,3}\s*번지?")
 
 
 def note(msg: str) -> None:
@@ -123,7 +131,63 @@ def first_image(raw: str) -> str:
     return ""
 
 
-def parse_rss(body: bytes) -> list[dict]:
+def norm_category(raw: str) -> str:
+    """네이버 카테고리 이름의 줄바꿈 없는 공백(nbsp)·겹친 공백을 한 칸 공백으로."""
+    return re.sub(r"\s+", " ", raw or "").strip()
+
+
+def exclude_set(site: dict) -> frozenset:
+    """site.json 의 blog.excludeCategories 에 적힌 카테고리(제외 대상)."""
+    blog = site.get("blog") if isinstance(site.get("blog"), dict) else {}
+    raw = blog.get("excludeCategories")
+    return frozenset(norm_category(str(c)) for c in raw) if isinstance(raw, list) else frozenset()
+
+
+def has_private(text: str) -> bool:
+    """전화번호(사무소 번호 제외)나 지번처럼 보이면 True."""
+    text = (text or "").replace(OFFICE_TEL, "")
+    return bool(PHONE_RE.search(text) or LOT_RE.search(text))
+
+
+def allowed(post: dict, exclude=frozenset()) -> bool:
+    """저장해도 되는 글인지: 제외 카테고리가 아니고, 제목에 개인정보·지번이 없을 것."""
+    if norm_category(post.get("category", "")) in exclude:
+        return False
+    return not has_private(post.get("title", ""))
+
+
+def sort_key(post: dict):
+    m = LINK_RE.search(post.get("link", ""))
+    return (post.get("published") or "", int(m.group(2)) if m else 0)
+
+
+def merge_posts(old: list, new: list, exclude=frozenset()) -> list:
+    """링크 기준으로 합친다. 새 글 추가, 있는 글은 new 값으로 갱신(new에 없는 값은 old 유지),
+    RSS에서 빠진 옛 글은 유지. 제외 카테고리는 기존 글에서도 뺀다. 최신순."""
+    by_link: dict[str, dict] = {}
+    for post in list(old) + list(new):
+        if not isinstance(post, dict):
+            continue
+        link = clean_link(post.get("link") or "")
+        if not link or not post.get("title"):
+            continue
+        merged = dict(by_link.get(link, {}))
+        merged.update({k: v for k, v in post.items() if v not in (None, "")})
+        merged["link"] = link
+        by_link[link] = merged
+    posts = []
+    for post in by_link.values():
+        post["category"] = norm_category(post.get("category", ""))
+        if not allowed(post, exclude):
+            continue
+        if has_private(post.get("summary", "")):
+            post.pop("summary", None)
+        posts.append(post)
+    posts.sort(key=sort_key, reverse=True)
+    return posts[:MAX_POSTS]
+
+
+def parse_rss(body: bytes, exclude=frozenset()) -> list[dict]:
     root = ET.fromstring(body)
     posts = []
     seen = set()
@@ -139,18 +203,20 @@ def parse_rss(body: bytes) -> list[dict]:
             "title": title,
             "link": link,
             "published": published_iso(pub_raw),
-            "category": "".join(item.findtext("category") or "").strip(),
+            "category": norm_category(item.findtext("category") or ""),
             "summary": summary_text(description),
             "_ts": pub_timestamp(pub_raw),
         }
         image = first_image(description)
         if image:
             post["image"] = image
+        if not allowed(post, exclude):
+            continue
         posts.append(post)
     posts.sort(key=lambda p: p.get("_ts") or 0, reverse=True)
     for post in posts:
         post.pop("_ts", None)
-    return posts[:KEEP]
+    return posts
 
 
 def load_json(path: Path) -> dict:
@@ -172,11 +238,13 @@ def main() -> int:
     blog = site.get("blog") if isinstance(site.get("blog"), dict) else {}
     rss = str(blog.get("rss") or DEFAULT_RSS).strip()
     blog_url = str(blog.get("url") or DEFAULT_BLOG).strip()
-    posts = parse_rss(fetch(rss))
-    if not posts:
+    exclude = exclude_set(site)
+    fresh = parse_rss(fetch(rss), exclude)
+    if not fresh:
         note("블로그 RSS에 글이 없습니다. 기존 목록을 유지합니다.")
         return 1
     old = load_json(OUT)
+    posts = merge_posts(old.get("posts") or [], fresh, exclude)
     if same_posts(old.get("posts") or [], posts) and old.get("blogUrl") == blog_url:
         print(f"변경 없음 ({len(posts)}개)")
         return 0

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>블로그 글 모아보기 | 양평 지평 부동산 가야공인중개사사무소</title>
+  <meta name="description" content="양평 지평 부동산 블로그 글 모아보기. 가야공인중개사사무소가 양평군 지평면 토지·주택·규제·허가 이야기를 네이버 블로그에 올린 글을 한곳에서 볼 수 있습니다. 전화 010-3406-0071">
+  <meta name="keywords" content="양평 지평 부동산 블로그, 양평 토지, 지평면 토지, 양평 전원주택지, 농촌체류형 쉼터, 가야공인중개사사무소">
+  <meta name="theme-color" content="#0b2545">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta property="og:site_name" content="가야공인중개사사무소">
+  <meta property="og:title" content="블로그 글 모아보기 | 양평 지평 부동산 가야공인중개사사무소">
+  <meta property="og:description" content="양평군 지평면 토지·주택·규제·허가 블로그 글 모아보기. 전화 010-3406-0071">
+  <meta property="og:image" content="images/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="가야공인중개사사무소 (양평 가야부동산)">
+  <!--head-->
+  <link rel="icon" href="images/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-root="./" data-page="blog">
+  <a class="skip" href="#main">본문 바로가기</a>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="./"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 11.5 12 4l9 7.5V20h-6v-5H9v5H3z" fill="currentColor"/></svg></span><span data-office="name">가야공인중개사사무소</span></a>
+      <nav class="nav" aria-label="주 메뉴">
+        <a href="./#listings">매물</a>
+        <a href="videos.html">영상</a>
+        <a href="sell.html">매물 접수</a>
+        <a href="about.html">사무소 소개</a>
+      </nav>
+      <a class="tel-btn tel-text" data-office="telLink" href="tel:01034060071">010-3406-0071</a>
+    </div>
+  </header>
+
+  <main class="wrap page" id="main">
+    <div class="sec-head">
+      <h1>블로그 글 <span class="count" id="count"></span></h1>
+      <span class="sec-links"><a class="more-link" data-blog href="https://blog.naver.com/gayayangpyeong" target="_blank" rel="noopener">네이버 블로그에서 보기 →</a></span>
+    </div>
+    <p class="lead-note">양평 지평의 땅 이야기와 매물 설명을 올린 지난 글을 모았습니다. 글을 누르면 네이버 블로그에서 열립니다.</p>
+    <div class="vtools">
+      <div class="chips" id="blogCats" role="group" aria-label="글 종류"></div>
+      <label class="sr" for="bq">글 검색</label>
+      <input id="bq" type="search" placeholder="제목 검색">
+    </div>
+    <div class="blog-list blog-archive" id="blogList"></div>
+    <p class="empty" id="blogEmpty" hidden>블로그 글을 준비하고 있습니다. <a data-blog href="https://blog.naver.com/gayayangpyeong" target="_blank" rel="noopener">네이버 블로그에서 보기</a></p>
+    <button class="btn ghost block more" type="button" id="more" hidden>글 더 보기</button>
+    <noscript><p class="empty">이 화면의 글 목록은 자바스크립트가 필요합니다. <a href="https://blog.naver.com/gayayangpyeong" target="_blank" rel="noopener">네이버 블로그에서 바로 보기</a></p></noscript>
+    <p class="section-cta"><a class="btn navy" data-blog href="https://blog.naver.com/gayayangpyeong" target="_blank" rel="noopener">네이버 블로그에서 보기</a> <a class="btn ghost" href="./#blog">홈으로</a></p>
+  </main>
+
+
+  <footer class="foot">
+    <div class="wrap">
+      <nav class="foot-nav" aria-label="하단 메뉴"><a href="./#listings">매물</a><a href="videos.html">영상</a><a href="sell.html">매물 접수</a><a href="about.html">사무소 소개</a><a data-youtube href="https://www.youtube.com/@가야부동산-w1w" target="_blank" rel="noopener">유튜브</a><a data-blog href="https://blog.naver.com/gayayangpyeong" target="_blank" rel="noopener">블로그</a><a data-instagram href="https://www.instagram.com/honggyun8/" target="_blank" rel="noopener">인스타그램</a></nav>
+      <p class="office-info" id="officeInfo"><!--office--></p>
+      <p class="muted small">© <span id="year"></span> <span data-office="name">가야공인중개사사무소</span></p>
+    </div>
+  </footer>
+
+  <nav class="mbar" aria-label="빠른 연락">
+    <a data-office="telLink" data-keep href="tel:01034060071">전화하기</a>
+    <a data-office="smsLink" data-body="[가야공인중개사] 상담 문의드립니다." href="sms:01034060071?&amp;body=%5B%EA%B0%80%EC%95%BC%EA%B3%B5%EC%9D%B8%EC%A4%91%EA%B0%9C%EC%82%AC%5D%20%EC%83%81%EB%8B%B4%20%EB%AC%B8%EC%9D%98%EB%93%9C%EB%A6%BD%EB%8B%88%EB%8B%A4.">문자하기</a>
+  </nav>
+
+  <script src="assets/js/common.js"></script>
+  <script>
+  (async function () {
+    const G = window.GAYA, el = G.el, $ = (id) => document.getElementById(id);
+    const PAGE = 12;
+    let site, posts = [];
+    try {
+      const data = await G.loadData();
+      site = data.site;
+      posts = data.blog.posts;
+      G.fillOfficeBits(site);
+      G.renderFooter(site);
+    } catch (e) {
+      console.error(e);
+    }
+    const imgOk = (u) => /^https:\/\/(?:[a-z0-9-]+\.)*pstatic\.net\/[^\s"'<>]+$/i.test(String(u || "").trim());
+    // 종류(카테고리) 버튼: 글이 많은 종류부터
+    const counts = new Map();
+    posts.forEach((p) => { const c = p.category || ""; if (c) counts.set(c, (counts.get(c) || 0) + 1); });
+    const cats = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"));
+    let cat = new URLSearchParams(location.search).get("category") || "";
+    if (cat && !counts.has(cat)) cat = "";
+    let q = "", shown = PAGE, announceNext = false, t = null;
+    const chipBox = $("blogCats");
+    function chip(value, label) {
+      return el("button", { class: "chip", type: "button", "data-cat": value, "aria-pressed": String(value === cat), text: label });
+    }
+    chipBox.replaceChildren(...(cats.length ? [chip("", `전체 ${posts.length}`), ...cats.map(([c, n]) => chip(c, `${c} ${n}`))] : []));
+    chipBox.hidden = !cats.length;
+    function card(p) {
+      const meta = [p.category, G.fmtDate(p.published)].filter(Boolean).join(" · ");
+      return el("a", { class: "blog-card", href: p.link, target: "_blank", rel: "noopener" },
+        imgOk(p.image) ? el("img", { class: "blog-thumb", src: p.image, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer", onerror(ev) { ev.currentTarget.remove(); } }) : null,
+        el("div", { class: "blog-copy" },
+          el("p", { class: "when", text: meta }),
+          el("h3", { text: p.title }),
+          p.summary ? el("p", { text: p.summary }) : null));
+    }
+    function render() {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const rows = posts.filter((p) => (!cat || p.category === cat) && words.every((w) => p.title.toLowerCase().includes(w)));
+      const view = rows.slice(0, shown);
+      const left = rows.length - view.length;
+      $("count").textContent = rows.length ? rows.length + "개" : "";
+      $("blogEmpty").hidden = rows.length > 0;
+      if (posts.length && !rows.length) $("blogEmpty").textContent = "조건에 맞는 글이 없습니다.";
+      $("blogList").replaceChildren(...view.map(card));
+      $("more").hidden = left <= 0;
+      $("more").textContent = `글 더 보기 (${left}개 남음)`;
+      if (announceNext) { G.announce(rows.length ? `글 ${rows.length}개` : "조건에 맞는 글이 없습니다"); announceNext = false; }
+    }
+    function setUrl() {
+      const u = new URL(location.href);
+      if (cat) u.searchParams.set("category", cat); else u.searchParams.delete("category");
+      history.replaceState(null, "", u);
+    }
+    chipBox.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".chip");
+      if (!b) return;
+      cat = b.dataset.cat;
+      chipBox.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      shown = PAGE; announceNext = true; setUrl(); render();
+    });
+    $("bq").addEventListener("input", (e) => {
+      q = e.target.value.trim();
+      clearTimeout(t);
+      t = setTimeout(() => { shown = PAGE; announceNext = true; render(); }, 400);
+    });
+    $("more").addEventListener("click", () => {
+      const first = shown;
+      shown += PAGE;
+      render();
+      const links = $("blogList").querySelectorAll("a.blog-card");
+      if (links[first]) links[first].focus({ preventScroll: false });
+    });
+    render();
+  })();
+  </script>
+</body>
+</html>
