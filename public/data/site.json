@@ -38,7 +38,16 @@
   },
   "blog": {
     "url": "https://blog.naver.com/gayayangpyeong",
-    "rss": "https://rss.blog.naver.com/gayayangpyeong.xml"
+    "rss": "https://rss.blog.naver.com/gayayangpyeong.xml",
+    "excludeCategories": [
+      "양평 맛집",
+      "양평 Life",
+      "양평 여행",
+      "양평 생활 이야기",
+      "양평 소식",
+      "양평 정보",
+      "양평 전원 생활"
+    ]
   },
   "instagram": {
     "handle": "honggyun8",

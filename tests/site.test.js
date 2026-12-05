@@ -35,7 +35,7 @@ async function page(browser, opts = {}) {
   execFileSync("python3", ["scripts/build.py"], { cwd: SITE, stdio: "ignore" });
   const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", path.join(SITE, "public")], { stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 700));
-  const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+  const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || "/opt/pw-browsers/chromium" });
   try {
     console.log("메인 (데스크톱)");
     let p = await page(browser);
@@ -70,6 +70,7 @@ async function page(browser, opts = {}) {
     ok(await p.locator("#blog").isVisible() && await p.locator("#about").isVisible(), "블로그 소식·사무소 소개");
     const blogCards = p.locator("#blogList a.blog-card");
     ok(await blogCards.count() === 6, "블로그 최신 6개");
+    ok(await p.locator("#blogMore").isVisible() && (await p.locator("#blogMore").getAttribute("href")) === "blog.html" && (await p.locator("#blogMore").innerText()).includes("블로그 글 더보기"), "홈 블로그 아래 '블로그 글 더보기' 링크");
     const blogCard = blogCards.first();
     ok((await blogCard.locator("h3").innerText()).trim().length > 0, "블로그 제목");
     ok(/\d{4}\. \d{1,2}\. \d{1,2}\./.test(await blogCard.locator(".when").innerText()), "블로그 날짜");
@@ -216,6 +217,76 @@ async function page(browser, opts = {}) {
     ok(await p.locator(".vcard").count() === 2, "매물 정보 연결 필터");
     await p.click(".yt-btn");
     ok(await p.evaluate(() => document.activeElement && document.activeElement.tagName === "IFRAME"), "재생 시 플레이어로 포커스");
+
+    console.log("블로그 글 모아보기");
+    const cats = ["토지", "지평·양평 이야기", "규제·허가"];
+    const POSTS = Array.from({ length: 30 }, (_, i) => {
+      const n = 30 - i;
+      const post = { title: `테스트 글 ${n}`, link: `https://blog.naver.com/gayayangpyeong/9000${n}`, published: `20${String(26 - Math.floor(i / 6)).padStart(2, "0")}-0${1 + (i % 9)}-15`, category: cats[i % 3] };
+      if (i < 4) { post.summary = `요약 ${n}`; post.image = `https://blogthumb.pstatic.net/t${n}.jpg?type=w2`; }
+      return post;
+    });
+    POSTS.push({ title: "외부 주소 글", link: "https://example.com/x", published: "2020-01-01", category: "토지" });
+    const mockBlog = (page) => page.route("**/data/blog.json", (r) => r.fulfill({ json: { blogUrl: "https://blog.naver.com/gayayangpyeong", posts: POSTS } }));
+    p = await page(browser);
+    await mockBlog(p);
+    await p.route(/pstatic\.net/, (r) => r.abort());
+    await p.goto(BASE + "blog.html");
+    await p.waitForSelector("#blogList .blog-card");
+    const bn = () => p.locator("#blogList .blog-card").count();
+    ok((await p.locator("h1").innerText()).includes("블로그 글") && (await p.locator("#count").innerText()) === "30개", "제목과 전체 글 수 (네이버 주소가 아닌 글은 제외)");
+    ok(await bn() === 12, "처음에는 12개만");
+    ok(await p.locator("#more").isVisible() && (await p.locator("#more").innerText()).includes("18개 남음"), "'글 더 보기' 남은 수");
+    await p.click("#more");
+    ok(await bn() === 24 && (await p.locator("#more").innerText()).includes("6개 남음"), "더 보기 12개 추가");
+    ok(await p.evaluate(() => document.activeElement && document.activeElement.classList.contains("blog-card")), "더 보기 뒤 새 글로 포커스");
+    await p.click("#more");
+    ok(await bn() === 30 && await p.locator("#more").isHidden(), "끝까지 보면 더 보기 숨김");
+    const chipsText = await p.locator("#blogCats .chip").allInnerTexts();
+    ok(chipsText[0] === "전체 30" && chipsText.length === 4 && chipsText.includes("토지 10") && chipsText.includes("규제·허가 10"), "카테고리 버튼과 글 수 " + chipsText.join(","));
+    await p.click('#blogCats .chip[data-cat="토지"]');
+    ok(await bn() === 10 && (await p.locator("#count").innerText()) === "10개", "카테고리 필터");
+    ok(await p.locator('#blogCats .chip[data-cat="토지"]').getAttribute("aria-pressed") === "true", "눌린 버튼 표시");
+    ok(p.url().includes("category=") && decodeURIComponent(p.url()).includes("category=토지"), "카테고리가 주소에 반영");
+    const plain = p.locator("#blogList .blog-card").nth(8);
+    ok(await plain.locator("img").count() === 0 && await plain.locator("p").count() === 1 && (await plain.locator("h3").innerText()).startsWith("테스트 글"), "요약·사진 없는 옛 글은 제목·날짜만");
+    ok((await p.locator("#blogList .blog-card").first().getAttribute("target")) === "_blank" && /^https:\/\/blog\.naver\.com\//.test(await p.locator("#blogList .blog-card").first().getAttribute("href")), "글은 네이버 블로그 새 창으로 열림");
+    await p.fill("#bq", "글 9");
+    await p.waitForFunction(() => document.querySelectorAll("#blogList .blog-card").length < 10);
+    ok(await bn() === 1 && (await p.locator("#blogList h3").first().innerText()) === "테스트 글 9", "제목 검색 + 카테고리 함께");
+    await p.fill("#bq", "없는글");
+    await p.waitForFunction(() => document.querySelectorAll("#blogList .blog-card").length === 0);
+    ok(await p.locator("#blogEmpty").isVisible() && (await p.locator("#blogEmpty").innerText()).includes("조건에 맞는 글이 없습니다"), "결과 없음 안내");
+    ok(await p.locator('a[data-blog][href="https://blog.naver.com/gayayangpyeong"]').count() >= 2, "'네이버 블로그에서 보기' 링크 유지");
+    ok(p.errors.length === 0, "JS 오류 없음 " + p.errors.join(" | "));
+    await p.goto(BASE + "blog.html?category=" + encodeURIComponent("규제·허가"));
+    await p.waitForSelector("#blogList .blog-card");
+    ok(await bn() === 10 && await p.locator('#blogCats .chip[data-cat="규제·허가"]').getAttribute("aria-pressed") === "true", "주소의 category 로 바로 열림");
+    await p.goto(BASE + "blog.html?category=" + encodeURIComponent("없는종류"));
+    await p.waitForSelector("#blogList .blog-card");
+    ok(await bn() === 12 && p.errors.length === 0, "없는 종류는 무시");
+
+    p = await page(browser, { mobile: true });
+    await mockBlog(p);
+    await p.route(/pstatic\.net/, (r) => r.abort());
+    await p.goto(BASE + "blog.html");
+    await p.waitForSelector("#blogList .blog-card");
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "모바일에서 가로로 넘치지 않음");
+    ok(await p.evaluate(() => [...document.querySelectorAll(".chip, #more")].every((e) => e.getBoundingClientRect().height >= 48)), "모바일 버튼은 누르기 쉬운 크기");
+    ok(await p.evaluate(() => { const a = [...document.querySelectorAll("#blogList .blog-card")].map((e) => e.getBoundingClientRect()); return a.every((r) => r.width > 300); }), "모바일에서는 한 줄에 글 하나");
+    ok(p.errors.length === 0, "모바일 JS 오류 없음 " + p.errors.join(" | "));
+
+    p = await page(browser);
+    await p.goto(BASE + "blog.html");
+    await p.waitForSelector("#blogList .blog-card");
+    const realBlog = JSON.parse(fs.readFileSync(path.join(SITE, "public/data/blog.json"), "utf8")).posts.length;
+    ok((await p.locator("#count").innerText()) === realBlog + "개" && realBlog > 12, "실제 blog.json 전체 글 수 " + realBlog);
+    ok(await p.locator("#blogList .blog-card").first().innerText().then((t) => t.length > 0) && p.errors.length === 0, "실제 데이터로 열림");
+    const blogFail = await page(browser);
+    await blogFail.route("**/data/blog.json", (r) => r.abort());
+    await blogFail.goto(BASE + "blog.html", { waitUntil: "networkidle" });
+    ok(await blogFail.locator("#blogEmpty").isVisible() && await blogFail.locator("#more").isHidden() && blogFail.errors.length === 0, "글 목록을 못 읽어도 안내와 네이버 블로그 링크, JS 오류 없음");
+    await blogFail.context().close();
 
     console.log("내 매물 맡기기");
     p = await page(browser, { mobile: true });

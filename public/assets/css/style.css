@@ -212,6 +212,12 @@ select:focus, input:focus, textarea:focus { border-color: var(--navy); outline: 
 .blog-card h3 { font-size: 22px; margin: 6px 0 8px; color: var(--fg); }
 .blog-card p { margin: 0; font-size: 18px; color: var(--muted); }
 .blog-card .when { font-weight: 800; color: var(--navy); font-size: 18px; }
+.blog-archive .blog-card { min-width: 0; }
+.blog-archive .blog-card h3 { overflow-wrap: anywhere; word-break: keep-all; }
+.blog-archive .blog-thumb { height: 180px; }
+.blog-archive + .empty, .blog-archive ~ .more { margin-top: 16px; }
+.blog-more { margin: 16px 0 0; }
+#blogCats .chip { min-height: 48px; padding: 8px 14px; font-size: 17px; }
 
 /* ── 접수 띠 · 소개 */
 .cta-band { margin: 40px auto; display: grid; gap: 16px; background: var(--navy); color: #fff; border-radius: var(--radius); padding: 28px 22px; width: min(1084px, calc(100% - 36px)); }

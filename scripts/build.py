@@ -1232,7 +1232,7 @@ def main():
         lm = lambda l: max([d for d in [day(l.get("updated"))] + [vday.get(i) for i in l.get("videoIds") or []] if d], default=None)
         vupd = day(vdata.get("updated")) if isinstance(vdata, dict) else None
         home = max([d for d in [lm(l) for l in all_listings if not l.get("sample")] + [vupd] if d], default=None)
-        urls = [(f"{base}/", home), (f"{base}/videos.html", vupd), (f"{base}/sell.html", None), (f"{base}/about.html", None)] + \
+        urls = [(f"{base}/", home), (f"{base}/videos.html", vupd), (f"{base}/blog.html", None), (f"{base}/sell.html", None), (f"{base}/about.html", None)] + \
                [(f"{base}/listing/{l['no']}.html", lm(l)) for l in listings]
         sm = "".join(f"<url><loc>{escape(u)}</loc>" + (f"<lastmod>{m}</lastmod>" if m else "") + "</url>" for u, m in urls)
         (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{sm}</urlset>\n', encoding="utf-8")
