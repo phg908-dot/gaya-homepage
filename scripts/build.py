@@ -555,9 +555,13 @@ def header_html(root, o, current=""):
   </header>"""
 
 
+def office_items(o):
+    return [("상호", o.get("name")), ("대표", o.get("ceo")), ("등록번호", o.get("regNo")), ("소재지", o.get("address")),
+            ("영업시간", o.get("hours")), ("연락처", " / ".join(x for x in [o.get("tel"), o.get("mobile")] if x))]
+
+
 def office_spans(o):
-    items = [("상호", o.get("name")), ("대표", o.get("ceo")), ("등록번호", o.get("regNo")), ("소재지", o.get("address")),
-             ("연락처", " / ".join(x for x in [o.get("tel"), o.get("mobile")] if x))]
+    items = [x for x in office_items(o) if x[1]]
     return "".join(f"<span><b>{k}</b> {escape(v) if v else '<em class=missing>입력 필요</em>'}</span>" for k, v in items)
 
 
@@ -572,8 +576,7 @@ def footer_html(root, o):
 
 
 def office_dl(o):
-    items = [("상호", o.get("name")), ("대표", o.get("ceo")), ("등록번호", o.get("regNo")), ("소재지", o.get("address")),
-             ("연락처", " / ".join(x for x in [o.get("tel"), o.get("mobile")] if x))]
+    items = [x for x in office_items(o) if x[1]]
     return "".join(f"<dt>{k}</dt><dd>{escape(v) if v else '<em class=missing>입력 필요</em>'}</dd>" for k, v in items)
 
 
@@ -592,17 +595,61 @@ def ld_json(obj):
     return json.dumps(obj, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+def verification_html(site):
+    """검색엔진 소유확인 메타 태그 (구글 서치콘솔·네이버 서치어드바이저)."""
+    v = site.get("verification") or {}
+    out = []
+    for key, name in (("google", "google-site-verification"), ("naver", "naver-site-verification")):
+        val = str(v.get(key) or "").strip()
+        if val and re.fullmatch(r"[A-Za-z0-9_-]{8,}", val):
+            out.append(f'<meta name="{name}" content="{escape(val)}">')
+    return "\n  ".join(out)
+
+
 def intl_tel(tel):
     t = (tel or "").strip()
     return "+82-" + t[1:] if re.fullmatch(r"0\d{1,2}-\d{3,4}-\d{4}", t) else (t or None)
 
 
-def postal_address(addr):
+def postal_address(addr, postal=None):
     parts = (addr or "").split()
     ld = {"@type": "PostalAddress", "streetAddress": addr, "addressCountry": "KR"}
     if len(parts) >= 3 and re.search(r"(도|특별시|광역시|특별자치시)$", parts[0]) and re.search(r"(시|군|구)$", parts[1]):
         ld.update(addressRegion=parts[0], addressLocality=parts[1], streetAddress=" ".join(parts[2:]))
+    if postal:
+        ld["postalCode"] = str(postal)
     return ld
+
+
+DAY_NAMES = {"Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday",
+             "Fri": "Friday", "Sat": "Saturday", "Sun": "Sunday"}
+DAY_ORDER = list(DAY_NAMES)
+
+
+def opening_hours(o):
+    """data/site.json office.hoursSpec({"days": "Mon-Sat", "opens": "09:00", "closes": "16:00"}) → schema.org 영업시간."""
+    spec = o.get("hoursSpec") or {}
+    days, opens, closes = str(spec.get("days") or ""), str(spec.get("opens") or ""), str(spec.get("closes") or "")
+    if not (days and re.fullmatch(r"\d{2}:\d{2}", opens) and re.fullmatch(r"\d{2}:\d{2}", closes)):
+        return None
+    names = []
+    for a, b in re.findall(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:\s*-\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun))?", days):
+        i, j = DAY_ORDER.index(a), DAY_ORDER.index(b or a)
+        names += DAY_ORDER[i:j + 1]
+    names = list(dict.fromkeys(names))
+    if not names:
+        return None
+    return [{"@type": "OpeningHoursSpecification",
+             "dayOfWeek": ["https://schema.org/" + DAY_NAMES[d] for d in names],
+             "opens": opens, "closes": closes}]
+
+
+def agent_names(site):
+    """등록 상호 + 별칭(가야공인중개사·가야부동산 등). 상호는 그대로 두고 검색에서 쓰는 이름만 별칭으로 붙인다."""
+    o = site.get("office") or {}
+    cand = as_list(o.get("aliases")) + [n.strip() for n in ((site.get("naver") or {}).get("searchName"),
+                                                          (site.get("youtube") or {}).get("name")) if isinstance(n, str) and n.strip()]
+    return [n for n in dict.fromkeys(cand) if n and n != o.get("name")]
 
 
 def agent_ld(site):
@@ -612,19 +659,62 @@ def agent_ld(site):
                        str((site.get("instagram") or {}).get("url") or "")) if u]
     ld = {"@context": "https://schema.org", "@type": "RealEstateAgent", "name": o.get("name"),
           "telephone": intl_tel(o.get("tel")), "url": base + "/" if base else None,
-          "address": postal_address(o.get("address")) if o.get("address") else None,
+          "address": postal_address(o.get("address"), o.get("postalCode")) if o.get("address") else None,
           "image": base + "/images/og.png" if base else None,
           "sameAs": same or None,
           "areaServed": ["경기도 양평군", "경기도 양평군 지평면"] if o.get("address") else None,
           "knowsAbout": ["양평 지평 부동산", "양평 주택", "양평 토지", "양평 전·월세"]}
-    # 검색에서 쓰는 이름(양평 가야부동산 등)은 등록 상호와 함께 별칭으로만 (상호를 대신하지 않음)
-    alt = [n.strip() for n in ((site.get("naver") or {}).get("searchName"), (site.get("youtube") or {}).get("name"))
-           if isinstance(n, str) and n.strip() and n.strip() != o.get("name")]
+    # 검색에서 쓰는 이름(가야공인중개사·양평 가야부동산 등)은 등록 상호와 함께 별칭으로만 (상호를 대신하지 않음)
+    alt = agent_names(site)
     if alt:
-        ld["alternateName"] = list(dict.fromkeys(alt))
+        ld["alternateName"] = alt
     if o.get("lat") is not None and o.get("lng") is not None:
         ld["geo"] = {"@type": "GeoCoordinates", "latitude": o["lat"], "longitude": o["lng"]}
+    oh = opening_hours(o)
+    if oh:
+        ld["openingHoursSpecification"] = oh
     return {k: v for k, v in ld.items() if v}
+
+
+FAQ_BLOCK_RE = re.compile(r'<details>\s*<summary>(.*?)</summary>\s*(.*?)</details>', re.S | re.I)
+
+
+def faq_ld(html):
+    """about.html 의 '자주 묻는 질문'을 그대로 읽어 FAQPage 로 만든다 (화면 문구와 구조화 데이터가 어긋나지 않게)."""
+    items = []
+    for q, a in FAQ_BLOCK_RE.findall(html):
+        q = re.sub(r"<[^>]+>", "", q).replace("&nbsp;", " ").strip()
+        a = re.sub(r"<[^>]+>", " ", a).replace("&nbsp;", " ")
+        a = re.sub(r"\s+", " ", a).strip()
+        if q and a:
+            items.append({"@type": "Question", "name": q,
+                          "acceptedAnswer": {"@type": "Answer", "text": a}})
+    if not items:
+        return None
+    return {"@type": "FAQPage", "mainEntity": items}
+
+
+def page_ld(site, name, html=""):
+    """홈이 아닌 페이지에 넣을 구조화 데이터: 사업자(RealEstateAgent) + 그 페이지(WebPage) [+ FAQPage]."""
+    base = (site.get("siteUrl") or "").rstrip("/")
+    agent = agent_ld(site)
+    agent.pop("@context", None)
+    graph = []
+    if base:
+        agent["@id"] = base + "/#agent"
+        title = {"about.html": "사무소 소개", "videos.html": "매물 영상",
+                 "blog.html": "블로그 글 모아보기", "sell.html": "내 매물 맡기기"}.get(name, name)
+        graph.append({"@type": "WebPage", "@id": f"{base}/{name}#webpage", "url": f"{base}/{name}",
+                      "name": f"{title} | {site['office'].get('name', '')}".strip(" |"),
+                      "isPartOf": {"@id": base + "/#website"},
+                      "about": {"@id": agent["@id"]},
+                      "primaryImageOfPage": base + "/images/og.png"})
+    graph.append(agent)
+    if name == "about.html":
+        faq = faq_ld(html)
+        if faq:
+            graph.append(faq)
+    return {"@context": "https://schema.org", "@graph": graph}
 
 
 def page(l, site, videos_by_id):
@@ -798,7 +888,7 @@ def static_card(l):
     no, title, typ = l["no"], l.get("title", ""), l.get("type", "")
     photos, vids = l.get("photos") or [], l.get("videoIds") or []
     img = url_path(photos[0]) if photos else f"https://i.ytimg.com/vi/{vids[0]}/hqdefault.jpg" if vids else ""
-    media = (f'<img src="{escape(img)}" alt="" loading="lazy" decoding="async">' if img
+    media = (f'<img src="{escape(img)}" alt="{escape(title)} 사진" loading="lazy" decoding="async">' if img
              else f'<div class="ph" aria-hidden="true"><span>{escape(typ)}</span></div>')
     badges = "".join([
         '<span class="b b-urgent">급매</span>' if l.get("urgent") else "",
@@ -866,7 +956,7 @@ def video_ask_html(v, tel="010-3406-0071", btn="light-line"):
             f'<span class="pc-only pc-ask">전화·문자 <b>{escape(tel)}</b>{escape(" · 매물번호 " + code) if code else ""}</span>')
 
 
-def static_video_card(v):
+def static_video_card(v, tel=None):
     vid = str(v.get("id") or "")
     title = v.get("title") or "매물 영상"
     cat = video_category(v)
@@ -876,20 +966,22 @@ def static_video_card(v):
     meta = " · ".join(x for x in (cat, when) if x)
     watch = f"https://www.youtube.com/watch?v={quote(vid)}"
     thumb = f"https://i.ytimg.com/vi/{quote(vid)}/hqdefault.jpg"
+    tel = tel or "010-3406-0071"
+    tel_href = "tel:" + re.sub(r"[^0-9+]", "", tel)
     return (f'<article class="card video-listing" id="v{escape(vid)}">'
             f'<div class="card-hit">'
             f'<a class="card-link" href="{watch}" target="_blank" rel="noopener" aria-label="{escape(title)} 영상 보기"></a>'
-            f'<div class="card-media"><img src="{thumb}" alt="" loading="lazy" decoding="async">'
+            f'<div class="card-media"><img src="{thumb}" alt="{escape(title)} 영상 썸네일" loading="lazy" decoding="async">'
             f'<span class="yt-play" aria-hidden="true"></span></div>'
             f'<div class="card-body"><p class="meta">{escape(meta)}</p>'
             f'<h3>{escape(title)}</h3></div></div>'
             f'<p class="card-actions"><a class="btn gold card-watch" href="{watch}" target="_blank" rel="noopener">영상 보기</a>'
-            f'<a class="btn navy card-call call-only" href="tel:01034060071">전화하기</a>{video_ask_html(v)}</p>'
+            f'<a class="btn navy card-call call-only" href="{tel_href}">전화하기</a>{video_ask_html(v, tel)}</p>'
             f"</article>")
 
 
-def static_video_cards(videos):
-    return "".join(static_video_card(v) for v in videos)
+def static_video_cards(videos, tel=None):
+    return "".join(static_video_card(v, tel) for v in videos)
 
 
 PSTATIC_RE = re.compile(r"^https://(?:[a-z0-9-]+\.)*pstatic\.net/", re.I)
@@ -903,9 +995,9 @@ def safe_blog_image(url: str) -> str:
     return url
 
 
-def static_blog(posts):
+def static_blog(posts, n=6):
     bits = []
-    for p in posts[:6]:
+    for p in posts[:n]:
         title, link = p.get("title") or "", p.get("link") or ""
         if not title or not str(link).startswith("https://blog.naver.com/"):
             continue
@@ -916,7 +1008,7 @@ def static_blog(posts):
         summary = f'<p>{escape(p["summary"])}</p>' if p.get("summary") else ""
         image = safe_blog_image(p.get("image") or "")
         # 네이버는 이 사이트 주소를 참조하면 사진을 거절한다. 출처를 보내지 않는다.
-        thumb = (f'<img class="blog-thumb" src="{escape(image, quote=True)}" alt="" loading="lazy" decoding="async" '
+        thumb = (f'<img class="blog-thumb" src="{escape(image, quote=True)}" alt="{escape(title, quote=True)} 글 사진" loading="lazy" decoding="async" '
                  f'referrerpolicy="no-referrer" onerror="this.remove()">') if image else ""
         bits.append(f'<a class="blog-card" href="{escape(link)}" target="_blank" rel="noopener">'
                     f'{thumb}<div class="blog-copy"><p class="when">{escape(meta)}</p><h3>{escape(title)}</h3>{summary}</div></a>')
@@ -957,14 +1049,32 @@ def fill_office_text(html, o):
     return OFFICE_TEXT_RE.sub(rep, html)
 
 
-def inject_static(out, site, listings=(), videos=()):
-    """배포본 HTML에 사무소 명시사항(정적)·구조화 데이터·절대 URL 메타를 넣는다 (JS 없이도 보이도록)."""
+def home_ld(site):
+    """홈 구조화 데이터: 사업자(RealEstateAgent) + 사이트(WebSite)."""
+    base = (site.get("siteUrl") or "").rstrip("/")
+    agent = agent_ld(site)
+    agent.pop("@context", None)
+    graph = []
+    if base:
+        agent["@id"] = base + "/#agent"
+        graph.append({"@type": "WebSite", "@id": base + "/#website", "url": base + "/",
+                      "name": site["office"].get("name") or "", "inLanguage": "ko",
+                      "publisher": {"@id": base + "/#agent"}})
+    graph.append(agent)
+    return {"@context": "https://schema.org", "@graph": graph}
+
+
+def inject_static(out, site, listings=(), videos=(), posts=()):
+    """배포본 HTML에 사무소 명시사항(정적)·구조화 데이터·검색 확인 태그·절대 URL 메타를 넣는다 (JS 없이도 보이도록)."""
     o = site["office"]
     base = (site.get("siteUrl") or "").rstrip("/")
+    verify = verification_html(site)
     for f in out.glob("*.html"):
         html = f.read_text(encoding="utf-8")
         html = html.replace("<!--office-->", office_spans(o))
         html = fill_office_text(html, o)
+        if verify:
+            html = html.replace("<!--verify-->", verify)
         if not o.get("hours"):
             html = re.sub(r'\s*<dt>상담 시간</dt><dd data-office="hours"></dd>', "", html)
         if f.name == "404.html":
@@ -972,7 +1082,7 @@ def inject_static(out, site, listings=(), videos=()):
             html = html.replace("tel:01034060071", "tel:" + re.sub(r"[^0-9+]", "", o.get("tel", "")))
             html = html.replace("전화 010-3406-0071", "전화 " + escape(o.get("tel", "")))
         if f.name == "index.html":
-            html = html.replace("<!--jsonld-->", f'<script type="application/ld+json">{ld_json(agent_ld(site))}</script>')
+            html = html.replace("<!--jsonld-->", f'<script type="application/ld+json">{ld_json(home_ld(site))}</script>')
             if listings:
                 cards_html = static_cards(listings)
             elif videos:
@@ -993,6 +1103,16 @@ def inject_static(out, site, listings=(), videos=()):
                 except (OSError, ValueError):
                     posts = []
                 html = place_blog(html, posts)
+        elif f.name in ("videos.html", "blog.html", "about.html", "sell.html"):
+            html = html.replace("<!--jsonld-->", f'<script type="application/ld+json">{ld_json(page_ld(site, f.name, html))}</script>')
+            # 네이버·다음 수집기는 자바스크립트를 실행하지 않으므로 목록을 정적 HTML 로도 깔아 둔다
+            #  (화면에서는 스크립트가 같은 자리에 다시 그리므로 방문자에게는 그대로 보인다)
+            if f.name == "videos.html" and videos:
+                html = html.replace('<div class="vgrid" id="videoGrid"></div>',
+                                    f'<div class="vgrid" id="videoGrid">{static_video_cards(videos, o.get("tel"))}</div>')
+            if f.name == "blog.html" and posts:
+                html = html.replace('<div class="blog-list blog-archive" id="blogList"></div>',
+                                    f'<div class="blog-list blog-archive" id="blogList">{static_blog(posts, 12)}</div>')
         if base:
             path = "" if f.name == "index.html" else f.name
             html = html.replace("<!--head-->", f'<link rel="canonical" href="{escape(base)}/{path}">\n  <meta property="og:url" content="{escape(base)}/{path}">')
@@ -1194,7 +1314,9 @@ def main():
         videos = kept
         listings = [l for l in listings if publishable(l)]
         (out / "data" / "listings.json").write_text(json.dumps([public_copy(l) for l in listings], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        inject_static(out, site, listings, videos)
+        bdata = load("blog.json", {}) or {}
+        posts = [p for p in (bdata.get("posts") or []) if isinstance(p, dict)]
+        inject_static(out, site, listings, videos, posts)
         n, pw = shrink_photos(out / "images")
         for w in pw:
             print(WARN + w)
@@ -1231,8 +1353,11 @@ def main():
         vday = {v["id"]: day(v.get("published")) for v in videos}
         lm = lambda l: max([d for d in [day(l.get("updated"))] + [vday.get(i) for i in l.get("videoIds") or []] if d], default=None)
         vupd = day(vdata.get("updated")) if isinstance(vdata, dict) else None
+        bdata = load("blog.json", {}) or {}
+        bposts = [p for p in (bdata.get("posts") or []) if isinstance(p, dict)]
+        bupd = max([d for d in (day(p.get("published")) for p in bposts) if d], default=None) or day(bdata.get("updated"))
         home = max([d for d in [lm(l) for l in all_listings if not l.get("sample")] + [vupd] if d], default=None)
-        urls = [(f"{base}/", home), (f"{base}/videos.html", vupd), (f"{base}/blog.html", None), (f"{base}/sell.html", None), (f"{base}/about.html", None)] + \
+        urls = [(f"{base}/", home), (f"{base}/videos.html", vupd), (f"{base}/blog.html", bupd), (f"{base}/sell.html", None), (f"{base}/about.html", None)] + \
                [(f"{base}/listing/{l['no']}.html", lm(l)) for l in listings]
         sm = "".join(f"<url><loc>{escape(u)}</loc>" + (f"<lastmod>{m}</lastmod>" if m else "") + "</url>" for u, m in urls)
         (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{sm}</urlset>\n', encoding="utf-8")

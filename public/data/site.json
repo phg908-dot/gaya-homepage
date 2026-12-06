@@ -5,14 +5,17 @@
     "ceo": "박홍균",
     "regNo": "가-3644-198",
     "address": "경기도 양평군 지평면 지평의병로 32",
+    "postalCode": "12541",
     "tel": "010-3406-0071",
     "mobile": "",
     "email": "",
     "kakaoChannel": "",
-    "hours": "",
+    "hours": "월~토 09:00 - 16:00, 일 휴무",
+    "hoursSpec": { "days": "Mon-Sat", "opens": "09:00", "closes": "16:00" },
+    "aliases": ["가야공인중개사", "가야부동산", "양평가야부동산", "양평가야공인중개사"],
     "intro": "양평 지평면 지평역 사거리에 있는 공인중개사사무소입니다. 주택·토지·전·월세를 중심으로, 매물은 현장을 직접 확인하고 가능한 매물은 유튜브 영상으로도 소개합니다.",
-    "lat": null,
-    "lng": null,
+    "lat": 37.4773204,
+    "lng": 127.6305047,
     "addressNote": "지평역 사거리"
   },
   "youtube": {
@@ -52,6 +55,10 @@
   "instagram": {
     "handle": "honggyun8",
     "url": "https://www.instagram.com/honggyun8/"
+  },
+  "verification": {
+    "google": "uo930EJUQX2kv3Ni2yWqFBwzwTkDxqVfLAYuUArqKWM",
+    "naver": "87ce4e3f43dcfc78d36eb4e06c991afa0b9e5b3e"
   },
   "closedListingNos": [],
   "policy": {

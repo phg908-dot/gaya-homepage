@@ -56,7 +56,9 @@ button, input, select, textarea { font: inherit; color: var(--fg); }
 .hero h1 { font-size: clamp(34px, 6vw, 52px); margin-bottom: 12px; color: #fff; }
 .lead, .lead-note { margin: 0 0 16px; font-size: 20px; line-height: 1.65; }
 .hero .lead, .hero-where { color: #fff; }
-.hero-where { margin: 0 0 20px; font-size: 18px; font-weight: 700; }
+.hero-where { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.hero-hours { margin: 0 0 20px; font-size: 17px; color: #fff; }
+.hero-hours [data-office=hours] { font-weight: 700; }
 .hero-actions { display: grid; gap: 12px; margin-bottom: 22px; }
 @media (min-width: 700px) { .hero-actions { grid-template-columns: 1.4fr 1fr; max-width: 720px; } }
 .hero-search { max-width: 720px; }
