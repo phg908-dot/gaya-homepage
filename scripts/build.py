@@ -627,7 +627,7 @@ DAY_ORDER = list(DAY_NAMES)
 
 
 def opening_hours(o):
-    """data/site.json office.hoursSpec({"days": "Mon-Sat", "opens": "09:00", "closes": "16:00"}) → schema.org 영업시간."""
+    """data/site.json office.hoursSpec({"days": "Mon-Sat", "opens": "09:00", "closes": "17:30"}) → schema.org 영업시간."""
     spec = o.get("hoursSpec") or {}
     days, opens, closes = str(spec.get("days") or ""), str(spec.get("opens") or ""), str(spec.get("closes") or "")
     if not (days and re.fullmatch(r"\d{2}:\d{2}", opens) and re.fullmatch(r"\d{2}:\d{2}", closes)):
