@@ -1,0 +1,67 @@
+{
+  "siteUrl": "https://phg908-dot.github.io/gaya-homepage",
+  "office": {
+    "name": "가야공인중개사사무소",
+    "ceo": "박홍균",
+    "regNo": "가-3644-198",
+    "address": "경기도 양평군 지평면 지평의병로 32",
+    "postalCode": "12541",
+    "tel": "010-3406-0071",
+    "mobile": "",
+    "email": "",
+    "kakaoChannel": "",
+    "hours": "월~토 09:00 - 17:30, 일 휴무",
+    "hoursSpec": { "days": "Mon-Sat", "opens": "09:00", "closes": "17:30" },
+    "aliases": ["가야공인중개사", "가야부동산", "양평가야부동산", "양평가야공인중개사"],
+    "intro": "양평 지평면 지평역 사거리에 있는 공인중개사사무소입니다. 주택·토지·전·월세를 중심으로, 매물은 현장을 직접 확인하고 가능한 매물은 유튜브 영상으로도 소개합니다.",
+    "lat": 37.4773204,
+    "lng": 127.6305047,
+    "addressNote": "지평역 사거리"
+  },
+  "youtube": {
+    "handle": "@가야부동산-w1w",
+    "channelId": "UCNp6hmVYKNm5Cxv4bw56r9w",
+    "name": "양평가야부동산",
+    "listingVideos": [],
+    "notListingVideos": [],
+    "maxAgeMonths": 12
+  },
+  "hiddenVideos": [],
+  "kakaoMap": {
+    "appKey": ""
+  },
+  "naverMap": {
+    "keyId": ""
+  },
+  "admin": {
+    "repoEditUrl": "https://github.com/phg908-dot/gaya-homepage/edit/main/public/data/listings.json"
+  },
+  "naver": {
+    "searchName": "양평 가야부동산"
+  },
+  "blog": {
+    "url": "https://blog.naver.com/gayayangpyeong",
+    "rss": "https://rss.blog.naver.com/gayayangpyeong.xml",
+    "excludeCategories": [
+      "양평 맛집",
+      "양평 Life",
+      "양평 여행",
+      "양평 생활 이야기",
+      "양평 소식",
+      "양평 정보",
+      "양평 전원 생활"
+    ]
+  },
+  "instagram": {
+    "handle": "honggyun8",
+    "url": "https://www.instagram.com/honggyun8/"
+  },
+  "verification": {
+    "google": "uo930EJUQX2kv3Ni2yWqFBwzwTkDxqVfLAYuUArqKWM",
+    "naver": "87ce4e3f43dcfc78d36eb4e06c991afa0b9e5b3e"
+  },
+  "closedListingNos": [],
+  "policy": {
+    "directionBasis": "건물 정면 기준"
+  }
+}
